@@ -1292,6 +1292,32 @@ Embedded acronym inside acronym:
   expect : |
     <p>Tell me, what is <acronym title="Asynchronous Javascript and XML"><span class="caps">AJAX</span></acronym>, please?</p>
 
+Avoid matching uppercase words within acronyms:
+  input  : |
+    And a SOMETHING(Just EXAMPLE acronym).
+  expect : |
+    <p>And a <acronym title="Just EXAMPLE acronym"><span class="caps">SOMETHING</span></acronym>.</p>
+
+Sanitize HTML within acronyms:
+  input  : |
+    ESC(Escaped <>" HTML).
+  expect : |
+    <p><acronym title="Escaped &lt;&gt;&#8221; HTML"><span class="caps">ESC</span></acronym>.</p>
+
+Sanitize HTML within acronyms in restricted mode:
+  setup:
+    - setRestricted: true
+  input  : |
+    ESC(Escaped <span> " HTML).
+  expect : |
+    <p><acronym title="Escaped &lt;span&gt; &#8220; HTML"><span class="caps">ESC</span></acronym>.</p>
+
+Multiple uppercase words on a single line:
+  input  : |
+    ABCD ABCD ABCD ABCD ABCD ABCD ABCD ABCD ABCD ABCD ABCD ABCD.
+  expect : |
+    <p><span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span> <span class="caps">ABCD</span>.</p>
+
 Heading with class & id:
   input: |
     h2(heading#head). Hello!
@@ -2977,9 +3003,9 @@ Classes/ids/langs on phrase modifiers :
 
     **(c#id)[en-Gb]My text**
 
-    -(c#id)[ENG]My text-
+    -(c#id)[BDZ]My text-
 
-    +(c#id)[eng]My text+
+    +(c#id)[bdz]My text+
 
     _(c#id)[kjwwef89]My text_
 
@@ -2999,9 +3025,9 @@ Classes/ids/langs on phrase modifiers :
 
     <p><b class="c" id="id" lang="en-Gb">My text</b></p>
 
-    <p><del class="c" id="id">My text</del></p>
+    <p><del class="c" id="id" lang="BDZ">My text</del></p>
 
-    <p><ins class="c" id="id">My text</ins></p>
+    <p><ins class="c" id="id" lang="bdz">My text</ins></p>
 
     <p><em class="c" id="id">My text</em></p>
 
@@ -3029,9 +3055,9 @@ Classes/ids/langs on phrase modifiers (restricted) :
 
     **(c#id)[en-Gb]My text**
 
-    -(c#id)[ENG]My text-
+    -(c#id)[BDZ]My text-
 
-    +(c#id)[eng]My text+
+    +(c#id)[bdz]My text+
 
     _(c#id)[kjwwef89]My text_
 
@@ -3051,9 +3077,9 @@ Classes/ids/langs on phrase modifiers (restricted) :
 
     <p><b lang="en-Gb">My text</b></p>
 
-    <p><del>My text</del></p>
+    <p><del lang="BDZ">My text</del></p>
 
-    <p><ins>My text</ins></p>
+    <p><ins lang="bdz">My text</ins></p>
 
     <p><em>My text</em></p>
 

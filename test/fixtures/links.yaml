@@ -1492,3 +1492,98 @@ Max Link Index Test :
     <p><a class="myclass" href="http://slashdot.org/">(just in case you were wondering)</a></p>
 
     <p><a href="http://www.unicef.org/argentina/spanish/cartilla_3%281%29.pdf">Participar (para) poder</a></p>
+
+Links with trailing port number:
+  input: |
+    "Link":https://127.0.0.1:8080
+
+    "Link":https://localhost.tld:8080
+  expect: |
+    <p><a href="https://127.0.0.1:8080">Link</a></p>
+
+    <p><a href="https://localhost.tld:8080">Link</a></p>
+
+IPv6 literal URLs as links:
+  input: |
+    "host":http://[2001:db8::1]/
+
+    "loopback":http://[::1]/
+
+    "port":http://[::1]:8080/
+
+    "t":http://example.com/x]?q=1
+
+    "creds":http://user:pass@[::1]:8080/
+
+    "invalid":javascript://user:pass@[::1]:8080/
+
+    A ["footnoted link":http://user:pass@[::1]:8080/][1].
+
+    A ["footnoted link":http://user:pass@[::1]/path/to][2].
+
+    A ["footnoted link":http://user:pass@[::1]/path/to][3].
+
+    fn1. Footnote 1
+
+    fn2. Footnote 2
+
+  expect: |
+    <p><a href="http://[2001:db8::1]/">host</a></p>
+
+    <p><a href="http://[::1]/">loopback</a></p>
+
+    <p><a href="http://[::1]:8080/">port</a></p>
+
+    <p><a href="http://example.com/x">t</a>?q=1</p>
+
+    <p><a href="http://user:pass@[::1]:8080/">creds</a></p>
+
+    <p>&#8220;invalid&#8221;:javascript://user:pass@[::1]:8080/</p>
+
+    <p>A <a href="http://user:pass@[::1]:8080/">footnoted link</a><sup class="footnote"><a>1</a></sup>.</p>
+
+    <p>A <a href="http://user:pass@[::1]/path/to">footnoted link</a><sup class="footnote"><a>2</a></sup>.</p>
+
+    <p>A <a href="http://user:pass@[::1]/path/to">footnoted link</a><sup class="footnote"><a>3</a></sup>.</p>
+
+    <p class="footnote"><sup>1</sup> Footnote 1</p>
+
+    <p class="footnote"><sup>2</sup> Footnote 2</p>
+
+Render trailing HTML-like tag after the link:
+  input: |
+    <span>"Link":https://example.tld/path/to</span>
+
+    <h1>"Link":https://example.tld/path/to</h1>
+  expect: |
+    <p><span><a href="https://example.tld/path/to">Link</a></span></p>
+
+    <h1><a href="https://example.tld/path/to">Link</a></h1>
+
+Render single trailing left angle bracket after the link:
+  input: |
+    "Link":https://example.tld/<
+  expect: |
+    <p><a href="https://example.tld/">Link</a>&lt;</p>
+
+Render single trailing right angle bracket after the link:
+  input: |
+    "Link":https://example.tld/>
+  expect: |
+    <p><a href="https://example.tld/">Link</a>&gt;</p>
+
+In restricted mode, render single trailing left angle bracket after the link:
+  setup:
+    - setRestricted: true
+  input: |
+    "Link":https://example.tld/<
+  expect: |
+    <p><a href="https://example.tld/">Link</a>&lt;</p>
+
+In restricted mode, render single trailing right angle bracket after the link:
+  setup:
+    - setRestricted: true
+  input: |
+    "Link":https://example.tld/>
+  expect: |
+    <p><a href="https://example.tld/">Link</a>&gt;</p>

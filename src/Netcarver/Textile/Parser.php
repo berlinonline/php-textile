@@ -325,20 +325,29 @@ namespace Netcarver\Textile;
  * This is the library's main class, hosting the parsing functionality and
  * exposing a simple public interface for you to use.
  *
- * The most basic use case would involve initialising a instance of the class
+ * The most basic use case would involve initialising an instance of the class
  * and calling the Parser::parse() method:
  *
  * bc. $parser = new \Netcarver\Textile\Parser();
  * echo $parser->parse('h1. Hello World!');
  *
- * The above generates:
+ * The above generates the following HTML from the given Textile markup:
  *
  * bc. <h1>Hello World!</h1>
  *
- * The functionality of the parser can be customized with the setters:
+ * The functionality of the parser can be customized with the available
+ * setter methods:
  *
  * bc. $parser = new \Netcarver\Textile\Parser();
- * $parser->setImages(false)->parse('!no-image.jpg!');
+ * echo $parser
+ *     ->setRestricted(true)
+ *     ->parse('!image.jpg!');
+ *
+ * The above example would turn on restricted parser mode, allowing
+ * the parser to be used on potentially unsafe user-given Textile input.
+ * When restricted mode is enabled, the parser escapes any raw HTML input,
+ * ignores unsafe attributes and accepts only safe whitelisted URL
+ * schemes in links.
  *
  * The Parser class can also be extended to create pre-configured classes:
  *
@@ -356,26 +365,37 @@ namespace Netcarver\Textile;
  *
  * p. Keep in mind that the classes' protected methods and properties should be
  * considered part of the private API and depending on them should be avoided.
- * Instead try to only use the public methods marked as being part of the
+ * Instead, try to only use the public methods marked as being part of the
  * public API.
  *
  * @see Parser::__construct()
  * @see Parser::parse()
  */
-
 class Parser
 {
     /**
      * HTML5 document type.
      *
+     * If used as the target document type, generates HTML5 compatible syntax
+     * from the given Textile markup.
+     *
      * @since 3.8.0
+     * @see Parser::__construct()
+     * @see Parser::setDocumentType()
+     * @api
      */
     const DOCTYPE_HTML5 = 'html5';
 
     /**
      * XHTML document type.
      *
+     * If used as the target document type, generates XHTML compatible syntax
+     * from the given Textile markup.
+     *
      * @since 3.8.0
+     * @see Parser::__construct()
+     * @see Parser::setDocumentType()
+     * @api
      */
     const DOCTYPE_XHTML = 'xhtml';
 
@@ -384,7 +404,7 @@ class Parser
      *
      * @var string
      */
-    protected $ver = '4.1.4-dev';
+    protected $ver = '4.1.14-dev';
 
     /**
      * Regular expression snippets.
@@ -645,7 +665,7 @@ class Parser
     protected $isAlignClassesEnabled = null;
 
     /**
-     * Pattern for punctation.
+     * Pattern for punctuation.
      *
      * @var string
      */
@@ -1048,13 +1068,17 @@ class Parser
     /**
      * Constructor.
      *
-     * The constructor allows setting options that affect the class instance as
-     * a whole, such as the output doctype. To instruct the parser to return
-     * HTML5 markup instead of XHTML, set $doctype argument to 'html5'.
+     * The constructor's arguments allows configuring the target output
+     * document type. To instruct the parser to return HTML5 markup
+     * instead of the default XHTML, set $doctype argument to 'html5':
      *
      * bc. use Netcarver\Textile\Parser;
      * $parser = new Parser(Parser::DOCTYPE_HTML5);
      * echo $parser->parse('HTML(HyperText Markup Language)");
+     *
+     * As an alternative to the constructor, Parser::setDocumentType() method
+     * can be used. It also allows changing the document type after
+     * initialization.
      *
      * @param string $doctype The output document type, either 'xhtml' or 'html5'
      * @throws \InvalidArgumentException
@@ -1161,6 +1185,10 @@ class Parser
     /**
      * Sets the output document type.
      *
+     * To instruct the parser to return HTML5 markup
+     * instead of the default XHTML, set the document type
+     * to 'html5':
+     *
      * bc. use Netcarver\Textile\Parser;
      * $parser = new Parser();
      * echo $parser
@@ -1195,9 +1223,11 @@ class Parser
      * bc. $parser = new \Netcarver\Textile\Parser();
      * echo $parser->getDocumentType();
      *
-     * @return string The document type
+     * @return string The document type, such as 'html5' or 'xhtml'
      * @since 3.6.0
      * @see Parser::setDocumentType()
+     * @see Parser::DOCTYPE_HTML5
+     * @see Parser::DOCTYPE_XHTML
      * @api
      */
     public function getDocumentType()
@@ -1209,20 +1239,46 @@ class Parser
      * Sets the document root directory path.
      *
      * This method sets the path that is used to resolve relative file paths
-     * within local filesystem. This is used to fetch image dimensions, for
-     * instance.
-     *
-     * bc. $parser = new \Netcarver\Textile\Parser();
-     * $parser->setDocumentRootDirectory('/path/to/document/root/dir');
+     * within the local filesystem. This is used for resolving pixel dimensions
+     * of images linked with non-absolute URLs. When a Textile document contains
+     * a relative image URL, the image is searched from within the
+     * root directory, reading the dimension data from the file using GD.
      *
      * If not set, document root defaults to the current working directory if
-     * PHP-Textile is used via CLI. On server environment, DOCUMENT_ROOT or
-     * PATH_TRANSLATED server variable is used based on which ever is available.
+     * PHP-Textile is used via command-line. On server environments, DOCUMENT_ROOT or
+     * PATH_TRANSLATED server variables are used based on which ever is available.
+     *
+     * The following would configure /path/to/document/root/dir as root
+     * directory path, from where all relative linked image paths are
+     * looked up from:
+     *
+     * bc. $parser = new \Netcarver\Textile\Parser();
+     * echo $parser
+     *     ->setDocumentRootDirectory('/path/to/document/root/dir')
+     *     ->parse('!images/example.jpg!');
+     *
+     * In the above example Textile markup, the images/example.jpg file would be
+     * looked up from within the /path/to/document/root/dir directory. If found,
+     * the image width and height dimensions would be added to the image tag,
+     * as long as image dimensions are enabled and GD library is able to
+     * read the image.
+     *
+     * Image dimensions can be disabled with Parser::setDimensionlessImages()
+     * method, after which image dimension related file readings are not performed:
+     *
+     * bc. $parser = new \Netcarver\Textile\Parser();
+     * echo $parser
+     *     ->setDimensionlessImages(false)
+     *     ->parse('!images/example.jpg!');
+     *
+     * In the above, the images/example.jpg file would not trigger file system reads
+     * and the resulting image tag will not contain width and height attributes.
      *
      * @param string $path The root path
      * @return Parser This instance
      * @since 3.6.0
      * @see Parser::getDocumentRootDirectory()
+     * @see Parser::setDimensionlessImages()
      * @api
      */
     public function setDocumentRootDirectory($path)
@@ -1250,7 +1306,7 @@ class Parser
     /**
      * Enables lite mode.
      *
-     * If enabled, allowed tags are limited. Parser will prevent the use extra
+     * If enabled, allowed tags are limited. Parser will prevent the use of extra
      * Textile formatting, accepting only paragraphs and blockquotes as valid
      * block tags.
      *
@@ -1458,26 +1514,40 @@ class Parser
     }
 
     /**
-     * Enables and disables raw blocks.
+     * Enables raw blocks.
      *
-     * When raw blocks are enabled, any paragraph blocks wrapped in a tag
-     * not matching Parser::$blockContent or Parser::$phrasingContent will not
-     * be parsed, and instead is left as is.
+     * When raw blocks are enabled, paragraph blocks wrapped in custom HTML-like
+     * tags  will not be parsed and are instead left as they are. This
+     * feature is ignored in restricted parser mode.
+     *
+     * Paragraph blocks are considered as raw blocks, and they are skipped
+     * by the Textile parser, if the paragraph is wrapped in HTML-like tags,
+     * but the wrapping tag does not match a recognized block or a phrasing tag.
+     *
+     * This feature allows mixing custom HTML-like components within the Textile input,
+     * without the Textile parser touching paragraphs containing the components.
+     * Generally, using this feature is not really recommended, and mixing different
+     * content-types and code to Textile documents is not advised.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
      * echo $parser
      *     ->setRawBlocks(true)
-     *     ->parse('<div>A *raw* block.</div>');
+     *     ->parse("*Example:*\n\n<custom-tag>\nA *raw* block.\n</custom-tag>");
      *
      * The above generates:
      *
-     * bc. <div>A *raw* block.</div>
+     * bc.. <p><strong>Example:</strong></p>
+     *
+     * <custom-tag>
+     * A *raw* block.
+     * </custom-tag>
      *
      * @param bool $enabled TRUE to enable, FALSE to disable
      * @return Parser This instance
      * @since 3.7.0
      * @see Parser::isRawBlocksEnabled()
      * @see Parser::isRawBlock()
+     * @see Parser::setRestricted()
      * @api
      */
     public function setRawBlocks($enabled)
@@ -1608,8 +1678,10 @@ class Parser
      *
      * If enabled, line-breaks are replaced by target document's break tag. If
      * disabled, input document's line-breaks are ignored. This setting can be
-     * used if the the input document's lines are pre-wrapped. For instance,
-     * in case the input is from CLI content, or source code documentation.
+     * used if the input document's lines are pre-wrapped. For instance,
+     * in case the input is from CLI content, or source code documentation
+     * that is pre-wrapped and the wrapping should be ignored in the resulting
+     * output.
      *
      * bc. $parser = new \Netcarving\Textile\Parser();
      * echo $parser
@@ -1653,22 +1725,26 @@ class Parser
     /**
      * Sets a substitution symbol.
      *
-     * This method lets you to redefine a substitution symbol. The following
-     * sets the 'half' glyph:
+     * This method lets you redefine substitution symbols. The following
+     * sets the 'half' glyph to &#8260; symbol:
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
      * echo $parser
      *     ->setSymbol('half', '1&#8260;2')
      *     ->parse('Hello [1/2] World!');
      *
-     * Generates:
+     * Generating:
      *
-     * bc. <p>Hello 1&#⁄2 World!</p>
+     * bc. <p>Hello 1&#8260;2 World!</p>
      *
-     * Symbol can be set to FALSE to disable it:
+     * Symbol can also be set FALSE to disable it:
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
      * $parser->setSymbol('dimension', false);
+     *
+     * The above would disable dimension substitution symbol, which
+     * normally replaces the x letter in 1920x1080, and similar
+     * dimension-by-dimension, instances with &#215; HTML entity.
      *
      * See Parser::getSymbol() to find out all available symbols.
      *
@@ -1698,7 +1774,8 @@ class Parser
      * bc. $parser = new \Netcarver\Textile\Parser();
      * echo $parser->getSymbol('dimension');
      *
-     * To get all available symbol definitions:
+     * The above would return the symbol for 'dimension'. To get all available
+     * symbol definitions call the method without any arguments:
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
      * print_r($parser->getSymbol());
@@ -1726,11 +1803,23 @@ class Parser
      * Sets base relative image prefix.
      *
      * The given string is used to prefix relative image paths, usually an
-     * absolute HTTP address pointing a the site's image, or upload, directory.
-     * PHP-Textile to convert relative paths to absolute, or prefixed paths.
+     * absolute HTTP address pointing to the site's images or upload directory,
+     * or CDN.
+     *
+     * When the base relative image prefix is set, all relative images linked in Textile
+     * documents are prefixed, effectively converting them to absolute URLs. This
+     * allows users to use relative image paths in the documents, but the generated
+     * output will contain absolute image URLs.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
-     * $parser->setImagePrefix('https://static.example.com/images/');
+     * $parser
+     *     ->setImagePrefix('https://static.example.com/')
+     *     ->parse('!images/image.jpg!');
+     *
+     * The above would prefix the linked images/image.jpg image with
+     * https://static.example.com/ base URL, generating in the following output:
+     *
+     * bc. <p><img alt="" src="https://static.example.com/images/image.jpg" /></p>
      *
      * @param string $prefix The prefix
      * @return Parser This instance
@@ -1763,11 +1852,23 @@ class Parser
     /**
      * Sets base relative link prefix.
      *
-     * The given string is used to prefix relative link paths. This allows
-     * PHP-Textile convert relative paths to absolute, or prefixed, links.
+     * The given string is used to prefix relative link paths. A link
+     * is considered relative if it only contains a path instead of
+     * full address, and the path does not start with a slash.
+     *
+     * When the base relative link prefix is set, all relative link
+     * paths used in Textile documents are prefixed with the given link prefix,
+     * effectively converting relative paths to absolute links.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
-     * $parser->setLinkPrefix('https://example.com/');
+     * $parser
+     *     ->setLinkPrefix('https://example.com/')
+     *     ->parse('"Hello":page');
+     *
+     * The above would prefix the page link image with https://example.com/ base URL,
+     * generating in the following output:
+     *
+     * bc. <p><a href="https://example.com/page">Hello</a></p>
      *
      * @param string $prefix The prefix
      * @return Parser This instance
@@ -1800,11 +1901,15 @@ class Parser
     /**
      * Sets base relative image and link directory path.
      *
-     * This is used when Textile is supplied with a relative image or link path.
-     * Allows client systems to have PHP-Textile convert relative paths to
-     * absolute or prefixed paths. This method is used to set that base path,
-     * usually an absolute HTTP address pointing to a directory. Note that
-     * despite its name it applies to both links and images.
+     * This method been deprecated in favor of Parser::setImagePrefix()
+     * and Parser::setLinkPrefix(), which allow setting different
+     * prefixes for links and images.
+     *
+     * The given prefix is used when Textile is supplied with a relative image or
+     * link path, converting relative paths to absolute or prefixed paths.
+     * This method is used to set that base path, usually an absolute HTTP
+     * address pointing to a directory. Note that despite its name it applies to
+     * both links and images.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
      * $parser->setRelativeImagePrefix('https://example.com/');
@@ -1812,8 +1917,8 @@ class Parser
      * @param  string $prefix The string to prefix all relative image paths with
      * @return Parser This instance
      * @deprecated in 3.7.0
-     * @see Parser::setImagePrefix
-     * @see Parser::setLinkPrefix
+     * @see Parser::setImagePrefix()
+     * @see Parser::setLinkPrefix()
      * @api
      */
     public function setRelativeImagePrefix($prefix = '')
@@ -1832,18 +1937,28 @@ class Parser
      * Enables dimensionless images.
      *
      * If enabled, image width and height attributes will not be included in
-     * rendered image tags. Normally, PHP-Textile will add width and height
+     * rendered image tags. By default, PHP-Textile will add width and height
      * to images linked with a local relative path, as long as the image file
-     * can be accessed.
+     * can be accessed on the local filesystem and GD is able to read the image
+     * file's dimensions. This method allows to disable that, also disabling
+     * local filesystem reads relating to image dimensions lookups.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
      * echo $parser
      *     ->setDimensionlessImages(true)
      *     ->parse('!image.jpg!');
      *
+     * The above would generate the image element without height and width
+     * attributes, even if the image.jpg file could be found from the server's
+     * filesystem within the configured root directory:
+     *
+     * bc. <p><img alt="" src="image.jpg" /></p>
+     *
      * @param bool $dimensionless TRUE to disable image dimensions, FALSE to enable
      * @return Parser This instance
      * @see Parser::getDimensionlessImages()
+     * @see Parser::setDocumentRootDirectory()
+     * @since 3.5.1
      * @api
      */
     public function setDimensionlessImages($dimensionless = true)
@@ -1862,6 +1977,7 @@ class Parser
      *
      * @return bool TRUE if images will not get dimensions, FALSE otherwise
      * @see Parser::setDimensionlessImages()
+     * @since 3.5.1
      * @api
      */
     public function getDimensionlessImages()
@@ -1884,10 +2000,21 @@ class Parser
     }
 
     /**
-     * Encodes the given text.
+     * HTML encodes ampersands in the given text.
+     *
+     * The method HTML encodes any ampersands (&) that are not
+     * already encoded or path of HTML entities.
+     *
+     * Normally, there should not be any reason to use
+     * this method. This simply exists for backwards
+     * compatibility.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
-     * $parser->textileEncode('Some content to encode.');
+     * echo $parser->textileEncode('There & here.');
+     *
+     * The above would return:
+     *
+     * bc. There &amp; here.
      *
      * @param string $text The text to be encoded
      * @return string The encoded text
@@ -1911,7 +2038,7 @@ class Parser
      *
      * bc. <h1>Hello World!</h1>
      *
-     * Additionally the parser can be run in safe, restricted mode using the
+     * Additionally, the parser can be run in safe, restricted mode using the
      * Parser::setRestricted() method.
      *
      * bc. $parser = new \Netcarver\Textile\Parser();
@@ -1925,7 +2052,7 @@ class Parser
      * input.
      *
      * If restricted mode is disabled, the parser allows users to mix raw HTML
-     * and Textile.
+     * and Textile markup.
      *
      * @param string $text The Textile input to parse
      * @return string Parsed Textile input
@@ -1980,7 +2107,6 @@ class Parser
         }
 
         $text = $this->retrieve($text);
-        $text = $this->replaceGlyphs($text);
         $text = $this->retrieveTags($text);
         $text = $this->retrieveURLs($text);
 
@@ -2018,6 +2144,9 @@ class Parser
      * @param string $rel Relationship attribute applied to generated links
      * @return string Parsed $text
      * @see Parser::parse()
+     * @see Parser::setLite()
+     * @see Parser::setImages()
+     * @see Parser::setLinkRelationShip()
      * @deprecated in 3.6.0
      * @api
      */
@@ -2204,36 +2333,13 @@ class Parser
             $this->glyph_replace[] = $this->symbols['quote_double_open'];
         }
 
+        // 3+ uppercase acronym symbol template
         if ($this->symbols['acronym'] === null) {
             if ($this->getDocumentType() === 'html5') {
-                $acronym = '<abbr title="{title}">{content}</abbr>';
+                $this->symbols['acronym'] = '<abbr title="{title}">{content}</abbr>';
             } else {
-                $acronym = '<acronym title="{title}">{content}</acronym>';
+                $this->symbols['acronym'] = '<acronym title="{title}">{content}</acronym>';
             }
-        } else {
-            $acronym = $this->symbols['acronym'];
-        }
-
-        // 3+ uppercase acronym
-        if ($acronym !== false) {
-            $this->glyph_search[] = '/\b(['.$this->regex_snippets['abr'].']['.
-                $this->regex_snippets['acr'].']{2,})\b(?:[(]([^)]*)[)])/'.$this->regex_snippets['mod'];
-            $this->glyph_replace[] = $this->replaceMarkers((string) $acronym, array(
-                'title' => '$2',
-                'content' => '$1',
-            ));
-        }
-
-        // 3+ uppercase
-        if ($this->symbols['caps'] !== false) {
-            $this->glyph_search[] = '/('.$this->regex_snippets['space'].'|^|[>(;-])'.
-                '(['.$this->regex_snippets['abr'].']{3,})'.
-                '(['.$this->regex_snippets['nab'].']*)(?='.
-                $this->regex_snippets['space'].'|'.$pnc.'|<|$)'.
-                '(?=[^">]*?(<|$))/'.$this->regex_snippets['mod'];
-            $this->glyph_replace[] = $this->replaceMarkers('$1'.$this->symbols['caps'].'$3', array(
-                'content' => $this->uid.':glyph:$2',
-            ));
         }
 
         // Ellipsis
@@ -2565,7 +2671,7 @@ class Parser
             $matched = str_replace($lng[0], '', $matched);
             if ($element === 'code' && preg_match("/\[([a-zA-Z0-9_-]+)\]/U", $lng[0], $lng1)) {
                 $lang = $lng1[1];
-            } elseif (preg_match("/\[([a-zA-Z]{2}(?:[\-\_][a-zA-Z]{2})?)\]/U", $lng[0], $lng2)) {
+            } elseif (preg_match("/\[([a-z]{2,3}(?:[\-\_][a-z0-9]+)*)\]/Ui", $lng[0], $lng2)) {
                 $lang = $lng2[1];
             }
         }
@@ -3158,7 +3264,10 @@ class Parser
     protected function doTagBr($tag, $in)
     {
         return (string)preg_replace_callback(
-            '@<(?P<tag>'.preg_quote($tag).')(?P<atts>[^>]*?)>(?P<content>.*)(?P<closetag></\1>)@s',
+            '@<(?P<tag>'.preg_quote($tag).')'.
+            '(?P<atts>\s+[^>]*?|)>'.
+            '(?P<content>(?:(?!</\1>|<\1(?:\s+[^>]*?|)>).)*?)'.
+            '(?P<closetag></\1>)@s',
             array($this, 'fBr'),
             $in
         );
@@ -3173,7 +3282,10 @@ class Parser
     protected function doPBr($in)
     {
         return (string)preg_replace_callback(
-            '@<(?P<tag>p|h[1-6])(?P<atts>[^>]*?)>(?P<content>.*)(?P<closetag></\1>)@s',
+            '@<(?P<tag>p|h[1-6])'.
+            '(?P<atts>\s+[^>]*?|)>'.
+            '(?P<content>(?:(?!</\1>|<\1(?:\s+[^>]*?|)>).)*?)'.
+            '(?P<closetag></\1>)@s',
             array($this, 'fPBr'),
             $in
         );
@@ -3627,11 +3739,13 @@ class Parser
                 $text = (string)preg_replace_callback(
                     "/
                     (?P<before>^|(?<=[\s>$pnct\(])|[{[])
-                    (?P<tag>$tag)(?!$tag)
+                    (?P<tag>$tag)(?!$tag|{$this->regex_snippets['space']})
                     (?P<atts>{$this->cls})
                     (?!$tag)
                     (?::(?P<cite>\S+[^$tag]{$this->regex_snippets['space']}))?
-                    (?P<content>[^{$this->regex_snippets['space']}$tag]+|\S.*?[^\s$tag\n])
+                    (?P<content>
+                    (?:(?!$tag{$this->regex_snippets['space']}|{$this->regex_snippets['space']}$tag|{$tag}[}\]]).)+
+                    )
                     (?P<end>[$pnct]*)
                     $tag
                     (?P<after>$|[\[\]}<]|(?=[$pnct]{1,2}[^0-9]|\s|\)))
@@ -3659,7 +3773,7 @@ class Parser
         $atts = $this->parseAttribsToArray($m['atts']);
 
         if ($m['cite'] != '') {
-            $atts['cite'] = trim($m['cite']);
+            $atts['cite'] = $this->encodeHTML(trim($m['cite']));
             ksort($atts);
         }
 
@@ -3865,7 +3979,12 @@ class Parser
             foreach ($items as $id) {
                 $out[] = '<sup><a href="#noteref'.$id.'">'. (($decode) ? $this->decodeHigh($i_) : $i_) .'</a></sup>';
                 if ($allow_inc) {
-                    $i_++;
+                    if (function_exists('str_increment')) {
+                        // @phpstan-ignore-next-line
+                        $i_ = str_increment($i_);
+                    } else {
+                        $i_++;
+                    }
                 }
             }
 
@@ -4278,13 +4397,28 @@ class Parser
         $title = isset($m['title']) ? $m['title'] : '';
         $m = array();
 
-        $pop = $tight = '';
+        $preUrl = $pop = $tight = '';
         $counts = array(
             '[' => null,
             ']' => substr_count($url, ']'), # We need to know how many closing square brackets we have
             '(' => null,
             ')' => null,
         );
+
+        // Split off leading IPv6 address, excluding the included brackets from the balance check.
+        if ($counts[']']
+            && 1 === preg_match(
+                '#^(?P<preUrl>(?:[^:\#?]+:)?//(?:[^:@]+(?::[^:@]+)?@)?\[[0-9:a-f]+\](?::[0-9]+)?)#'.
+                $this->regex_snippets['mod'],
+                $url,
+                $m
+            )
+        ) {
+            $preUrl = $m['preUrl'];
+            $url = substr($url, strlen($preUrl));
+            $counts[']'] = substr_count($url, ']');
+            $m = array();
+        }
 
         // Look for footnotes or other square-bracket delimieted stuff at the end of the url...
         // eg. "text":url][otherstuff... will have "[otherstuff" popped back out.
@@ -4311,6 +4445,12 @@ class Parser
             $m = array();
         }
 
+        $urlLength = strlen($url);
+
+        // Whether the link is wrapped in brackets.
+        $bracketed = 1 === preg_match('/\[$/', $pre)
+            && 1 === preg_match('/\][!?:.,<\-+_*]*$/', $url);
+
         // Does this need to be mb_ enabled? We are only searching for text in the ASCII charset anyway
         // Create an array of (possibly) multi-byte characters.
         // This is going to allow us to pop off any non-matched or nonsense chars from the url
@@ -4329,20 +4469,34 @@ class Parser
                 case '!':
                 case '?':
                 case ':':
-                case ';':
                 case '.':
                 case ',':
+                case '<':
                     $pop = $c . $pop;
                     $popped = true;
                     break;
+                case '-':
+                case '+':
+                case '_':
+                case '*':
+                    if ($bracketed || $urlLength < 2) {
+                        $url_chars[] = $c;
+                    } else {
+                        $pop = $c . $pop;
+                        $popped = true;
+                    }
 
+                    break;
                 case '>':
+                case ';':
                     $urlLeft = implode('', $url_chars);
+                    $popped = true;
 
-                    if (preg_match('@(?P<tag><\/[a-z]+)$@', $urlLeft, $m)) {
+                    if (preg_match('@(?P<tag>(?:<|&lt;)/?[^\s<>&/]+/?|&lt|&gt)$@', $urlLeft, $m)) {
                         $url_chars = str_split(substr($urlLeft, 0, strlen($m['tag']) * -1));
                         $pop = $m['tag'] . $c . $pop;
-                        $popped = true;
+                    } else {
+                        $pop = $c . $pop;
                     }
 
                     break;
@@ -4394,7 +4548,7 @@ class Parser
             $first = false;
         } while ($popped);
 
-        $url = implode('', $url_chars);
+        $url = $preUrl . implode('', $url_chars);
         $uri_parts = array();
         $this->parseURI($url, $uri_parts);
 
@@ -4946,6 +5100,10 @@ class Parser
     {
         $m = $this->getSpecialOptions($m);
 
+        if ($this->isRestrictedModeEnabled()) {
+            $m['content'] = str_replace('"', '&quot;', $m['content']);
+        }
+
         return $m['before'].$this->shelve($m['content']).$m['after'];
     }
 
@@ -5088,7 +5246,9 @@ class Parser
                     $line = str_replace(array('<', '>'), array('&lt;', '&gt;'), (string)$line);
                 }
 
-                $line = preg_replace($this->glyph_search, $this->glyph_replace, $line);
+                $line = (string) preg_replace($this->glyph_search, $this->glyph_replace, $line);
+                $line = $this->acronyms($line);
+                $line = $this->caps($line);
             }
 
             $glyph_out[] = $line;
@@ -5098,17 +5258,85 @@ class Parser
     }
 
     /**
-     * Replaces glyph references in the given input.
+     * Replaces acronym instances.
      *
-     * This method removes temporary glyph: instances
-     * from the input.
+     * Wraps uppercase acronym instances in the acronym symbol template.
      *
-     * @param  string $text The input
-     * @return string Processed input
+     * @param string $line
+     * @return string
+     * @since 4.1.11
      */
-    protected function replaceGlyphs($text)
+    protected function acronyms($line)
     {
-        return str_replace($this->uid.':glyph:', '', $text);
+        if ($this->symbols['acronym'] !== false) {
+            $line = (string) preg_replace_callback(
+                '/\b(['.$this->regex_snippets['abr'].']['.
+                $this->regex_snippets['acr'].']{2,})\b(?:[(]([^)]*)[)])/'.$this->regex_snippets['mod'],
+                array($this, 'fAcronym'),
+                $line
+            );
+        }
+
+        return $line;
+    }
+
+    /**
+     * Formats matched acronym instance.
+     *
+     * @param array<int, string> $m Capture groups
+     * @return string
+     * @since 4.1.11
+     */
+    protected function fAcronym($m)
+    {
+        $replacement = $this->replaceMarkers((string) $this->symbols['acronym'], array(
+            'title' => $this->encodeQuotes($m[2]),
+            'content' => $this->glyphs($m[1]),
+        ));
+
+        return $this->shelve($replacement);
+    }
+
+    /**
+     * Replaces three uppercase letter instances.
+     *
+     * Wraps uppercase acronym instances in the caps symbol template.
+     *
+     * @param string $line
+     * @return string
+     * @since 4.1.11
+     */
+    protected function caps($line)
+    {
+        if ($this->symbols['caps'] !== false) {
+            $line = (string) preg_replace_callback(
+                '/('.$this->regex_snippets['space'].'|^|[>(;-])'.
+                '(['.$this->regex_snippets['abr'].']{3,})'.
+                '(['.$this->regex_snippets['nab'].']*)(?='.
+                $this->regex_snippets['space'].'|[[:punct:]]|<|$)'.
+                '/'.$this->regex_snippets['mod'],
+                array($this, 'fCaps'),
+                $line
+            );
+        }
+
+        return $line;
+    }
+
+    /**
+     * Formats matched three uppercase letter instance.
+     *
+     * @param array<int, string> $m Capture groups
+     * @return string
+     * @since 4.1.11
+     */
+    protected function fCaps($m)
+    {
+        $replacement = $this->replaceMarkers((string) $this->symbols['caps'], array(
+            'content' => $m[2],
+        ));
+
+        return $this->shelve($m[1] . $replacement . $m[3]);
     }
 
     /**
@@ -5205,14 +5433,31 @@ class Parser
             '>' => '&gt;',
         );
 
+        $str = str_replace(array_keys($a), $a, $str);
+
         if ($quotes) {
-            $a = $a + array(
-                "'" => '&#39;', // Numeric, as in htmlspecialchars
-                '"' => '&quot;',
-            );
+            $str = $this->encodeQuotes($str);
         }
 
-        return str_replace(array_keys($a), $a, $str);
+        return $str;
+    }
+
+    /**
+     * Converts quotes into HTML entities.
+     *
+     * @param string $str The string to encode
+     * @return string Encoded string
+     * @see Parser::encodeHTML()
+     * @since 4.1.11
+     */
+    protected function encodeQuotes($str)
+    {
+        $quotes = array(
+            "'" => '&#39;',
+            '"' => '&quot;',
+        );
+
+        return str_replace(array_keys($quotes), $quotes, $str);
     }
 
     /**
